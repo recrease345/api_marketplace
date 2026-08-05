@@ -1,0 +1,18 @@
+syntax = "proto3";
+
+package catalog;
+
+option go_package = "marketplace/proto/catalog";
+
+service CatalogService {
+    rpc GetProductPrice (GetProductPriceRequest) returns (GetProductPriceResponse);
+}
+
+message GetProductPriceRequest {
+    string product_id = 1;
+}
+
+message GetProductPriceResponse {
+    bool exists = 1;
+    int64 price = 2;
+}
