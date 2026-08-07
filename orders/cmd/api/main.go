@@ -35,7 +35,7 @@ func main() {
 		ctx, cancel := context.WithTimeout(r.Context(), time.Second*2)
 		defer cancel()
 
-		resp, err := client.GetProductPrice(ctx, &pb.GetProductPriceRequest{ProductId: "123"})
+		resp, err := client.GetProductPrice(ctx, &pb.GetProductPriceRequest{ProductId: "b43b7fb4-ef66-44cc-879a-5ad608e51b68"})
 		if err != nil {
 			http.Error(w, "gRPC call failed", http.StatusInternalServerError)
 			return

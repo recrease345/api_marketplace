@@ -4,12 +4,14 @@ import (
 	"fmt"
 	"os"
 	"strconv"
+	"strings"
 )
 
 type Config struct {
-	MaxConns int32
-	MinConns int32
-	DBUrl    string
+	MaxConns       int32
+	MinConns       int32
+	DBUrl          string
+	AllowedOrigins []string
 }
 
 func LoadENV() (*Config, error) {
@@ -47,6 +49,13 @@ func LoadENV() (*Config, error) {
 	if cfg.DBUrl == "" {
 		return nil, fmt.Errorf("DB_URL isnt set")
 	}
+
+	// cors_allowed_origins
+	AllowedOriginsStr := os.Getenv("CORS_ALLOWED_ORIGINS")
+	if AllowedOriginsStr == "" {
+		AllowedOriginsStr = "*" // Дефолт для локалки
+	}
+	cfg.AllowedOrigins = strings.Split(AllowedOriginsStr, ",")
 
 	return cfg, nil
 }

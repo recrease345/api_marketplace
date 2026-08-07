@@ -3,6 +3,7 @@ package repository
 import (
 	"context"
 	"errors"
+	"fmt"
 	"marketplace/catalog/internal/config"
 	"marketplace/catalog/internal/domain"
 
@@ -13,9 +14,26 @@ import (
 
 type PostgresRepository struct {
 	db  *pgxpool.Pool
-	cfg config.Config
+	cfg *config.Config
 }
 
+func NewPostgresRepository(db *pgxpool.Pool, cfg *config.Config) *PostgresRepository {
+	return &PostgresRepository{db: db, cfg: cfg}
+}
+
+// Создание продукта
+func (r *PostgresRepository) CreateProduct(ctx context.Context, product domain.Product) error {
+	query := `INSERT INTO products(id,name,description,price)
+	VALUES($1, $2, $3, $4)`
+
+	if _, err := r.db.Exec(ctx, query, product.ID, product.Name, product.Description, product.Price); err != nil {
+		return fmt.Errorf("repository.CreateProduct: %w", err)
+	}
+
+	return nil
+}
+
+// цена товара по айди
 func (r *PostgresRepository) GetProductPriceByID(ctx context.Context, id uuid.UUID) (int64, error) {
 	query := `
 	SELECT price FROM products
