@@ -3,17 +3,74 @@ package main
 import (
 	"context"
 	"encoding/json"
-	"log"
-	pb "marketplace/proto/catalog"
+	"marketplace/orders/internal/config"
+	"marketplace/orders/internal/kafka"
+	"marketplace/orders/internal/repository"
+	"marketplace/orders/internal/service"
+	transportGRPC "marketplace/orders/internal/transport/grpc"
+	transportHTTP "marketplace/orders/internal/transport/http"
+	"marketplace/pkg/logger"
+	"marketplace/pkg/postgres"
+	"marketplace/pkg/validator"
 	"net/http"
-	"time"
+	"os"
 
+	"github.com/joho/godotenv"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials/insecure"
 )
 
 func main() {
+	_ = godotenv.Load("orders/.env")
+
+	// log
+	log := logger.New()
+	log.Info("Starting orders service...")
+
+	cfg, err := config.LoadENV()
+	if err != nil {
+		log.Error("failed to load env", "error", err)
+		os.Exit(1)
+	}
+
+	// context
+	ctx := context.Background()
+
+	// db pool
+	pool, err := postgres.NewPool(ctx, cfg.DBConfig)
+	if err != nil {
+		log.Error("failed to connect to db", "error", err)
+		os.Exit(1)
+	}
+
+	defer pool.Close()
+
+	// grpc client
+	grpcConn, err := grpc.NewClient("localhost:50051", grpc.WithTransportCredentials(insecure.NewCredentials()))
+	if err != nil {
+		log.Error("failed to connect to catalog grpc", "error", err)
+		os.Exit(1)
+	}
+
+	defer grpcConn.Close()
+	catalogClient := transportGRPC.NewCatalogGRPCClient(grpcConn, log)
+
+	// kafka producer
+	producer := kafka.NewKafkaProducer(cfg.KafkaBrokers, log)
+	defer producer.Close()
+
+	// validator
+	v := validator.NewValidator()
+
+	// DI
+	repo := repository.NewPostgresRepository(pool)
+	svc := service.NewService(repo, catalogClient, producer, log)
+	handler := transportHTTP.NewHandler(svc, log, v)
+
+	// роутинг
 	mux := http.NewServeMux()
+
+	mux.HandleFunc("POST /orders", handler.CreateOrder)
 
 	mux.HandleFunc("GET /health", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
@@ -21,36 +78,12 @@ func main() {
 		json.NewEncoder(w).Encode(map[string]string{"status": "ok", "service": "orders"})
 	})
 
-	mux.HandleFunc("GET /create-order", func(w http.ResponseWriter, r *http.Request) {
-		conn, err := grpc.NewClient(":50051", grpc.WithTransportCredentials(insecure.NewCredentials()))
-		if err != nil {
-			http.Error(w, "failed to connect to Catalog", http.StatusInternalServerError)
-			return
+	go func() {
+		log.Info("Orders server running on 8083")
+		if err := http.ListenAndServe(":8083", mux); err != nil {
+			log.Error("failed to serve http!", "error", err)
 		}
+	}()
 
-		defer conn.Close()
-
-		client := pb.NewCatalogServiceClient(conn)
-
-		ctx, cancel := context.WithTimeout(r.Context(), time.Second*2)
-		defer cancel()
-
-		resp, err := client.GetProductPrice(ctx, &pb.GetProductPriceRequest{ProductId: "b43b7fb4-ef66-44cc-879a-5ad608e51b68"})
-		if err != nil {
-			http.Error(w, "gRPC call failed", http.StatusInternalServerError)
-			return
-		}
-
-		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode(map[string]interface{}{
-			"message": "gRPC call succefuly",
-			"exists":  resp.Exists,
-			"price":   resp.Price,
-		})
-	})
-
-	log.Println("orders service is running in 8083 port")
-	if err := http.ListenAndServe(":8083", mux); err != nil {
-		log.Fatalf("orders service failed: %v", err)
-	}
+	select {}
 }

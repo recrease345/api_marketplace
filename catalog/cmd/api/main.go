@@ -9,7 +9,7 @@ import (
 	transportGRPC "marketplace/catalog/internal/transport/grpc"
 	transportHTTP "marketplace/catalog/internal/transport/http"
 	"marketplace/pkg/logger"
-	"marketplace/pkg/middleware"
+	"marketplace/pkg/postgres"
 	"marketplace/pkg/response"
 	"marketplace/pkg/validator"
 	pb "marketplace/proto/catalog"
@@ -42,7 +42,7 @@ func main() {
 	ctx := context.Background()
 
 	// пул соединений
-	pool, err := repository.NewPostgresPool(ctx, cfg.DBUrl, *cfg)
+	pool, err := postgres.NewPool(ctx, cfg.DBConfig)
 	if err != nil {
 		log.Error("failed to connect to DB", "error", err)
 		os.Exit(1)
@@ -66,17 +66,9 @@ func main() {
 		response.Success(w, http.StatusOK, "service: catalog, status: ok")
 	})
 
-	CORS := middleware.NewCORS(cfg.AllowedOrigins)
-	handlerWithCORS := CORS.CORSMiddleware(mux)
-
-	httpServer := &http.Server{
-		Addr:    ":8082",
-		Handler: handlerWithCORS,
-	}
-
 	go func() {
 		log.Info("Cataalog service is running!")
-		if err := httpServer.ListenAndServe(); err != nil {
+		if err := http.ListenAndServe(":8082", mux); err != nil {
 			log.Error("failed to server HTTP", "error", err)
 		}
 	}()

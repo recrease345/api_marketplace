@@ -1,22 +1,22 @@
-package repository
+package postgres
 
 import (
 	"context"
 	"fmt"
-	"marketplace/catalog/internal/config"
+	"marketplace/pkg/config"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-func NewPostgresPool(ctx context.Context, connstring string, cfg config.Config) (*pgxpool.Pool, error) {
-	poolCfg, err := pgxpool.ParseConfig(connstring)
+func NewPool(ctx context.Context, dbCfg config.DBConfig) (*pgxpool.Pool, error) {
+	poolCfg, err := pgxpool.ParseConfig(dbCfg.DBUrl)
 	if err != nil {
 		return nil, fmt.Errorf("failed to parse db config: %w", err)
 	}
 
-	poolCfg.MaxConns = cfg.MaxConns
-	poolCfg.MinConns = cfg.MinConns
+	poolCfg.MaxConns = dbCfg.MaxConns
+	poolCfg.MinConns = dbCfg.MinConns
 
 	pingCtx, cancel := context.WithTimeout(ctx, time.Second*5)
 	defer cancel()
