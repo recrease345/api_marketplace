@@ -92,3 +92,13 @@ func (s *Service) CreateOrder(ctx context.Context, userID uuid.UUID, items []dom
 
 	return orderID, nil
 }
+
+func (s *Service) ProcessOrderStatusChanged(ctx context.Context, event events.OrderStatusChangedEvent) error {
+	if err := s.repo.UpdateOrderStatus(ctx, event.OrderID, event.Status); err != nil {
+		s.log.Error("service.ProcessOrderStatusChanged", "order_id", event.OrderID, "error", err)
+		return err
+	}
+
+	s.log.Info("order status updated successfully", "order_id", event.OrderID, "status", event.Status)
+	return nil
+}

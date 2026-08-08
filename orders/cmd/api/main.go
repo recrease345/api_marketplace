@@ -59,6 +59,10 @@ func main() {
 	producer := kafka.NewKafkaProducer(cfg.KafkaBrokers, log)
 	defer producer.Close()
 
+	// kafka consumer
+	consumer := kafka.NewConsumer(cfg.KafkaBrokers, log)
+	defer consumer.Close()
+
 	// validator
 	v := validator.NewValidator()
 
@@ -66,6 +70,11 @@ func main() {
 	repo := repository.NewPostgresRepository(pool)
 	svc := service.NewService(repo, catalogClient, producer, log)
 	handler := transportHTTP.NewHandler(svc, log, v)
+
+	go func() {
+		log.Info("Consumer started!")
+		consumer.Start(ctx, svc)
+	}()
 
 	// роутинг
 	mux := http.NewServeMux()

@@ -59,7 +59,7 @@ func (h *Handler) CreateProduct(w http.ResponseWriter, r *http.Request) {
 		Price:       req.Price,
 	}
 
-	id, err := h.svc.CreateProduct(r.Context(), product)
+	id, err := h.svc.CreateProduct(r.Context(), product, req.Quantity)
 	if err != nil {
 		h.log.Error("failed to create product", "req", req, "error", err)
 		response.Error(w, http.StatusInternalServerError, "internal server error")
