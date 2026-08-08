@@ -39,7 +39,7 @@ func (r *PostgresRepository) UpdateOrderStatus(ctx context.Context, orderID uuid
 	query := `
 	UPDATE orders SET status = $1 WHERE id = $2`
 
-	if _, err := r.db.Exec(ctx, query, orderID, status); err != nil {
+	if _, err := r.db.Exec(ctx, query, status, orderID); err != nil {
 		return fmt.Errorf("repository.UpdateOrder: %w", err)
 	}
 

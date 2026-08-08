@@ -8,5 +8,5 @@ import (
 )
 
 type CatalogService interface {
-	CreateProduct(ctx context.Context, product domain.Product) (uuid.UUID, error)
+	CreateProduct(ctx context.Context, product domain.Product, quantity int) (uuid.UUID, error)
 }

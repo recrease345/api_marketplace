@@ -4,6 +4,7 @@ import (
 	"context"
 	"log"
 	"marketplace/catalog/internal/config"
+	"marketplace/catalog/internal/kafka"
 	"marketplace/catalog/internal/repository"
 	"marketplace/catalog/internal/service"
 	transportGRPC "marketplace/catalog/internal/transport/grpc"
@@ -48,10 +49,16 @@ func main() {
 		os.Exit(1)
 	}
 
+	defer pool.Close()
+
 	validator := validator.NewValidator() // валидатор
 
+	// kafka
+	producer := kafka.NewKafkaProducer(cfg.KafkaBrokers, log)
+	defer producer.Close()
+
 	repo := repository.NewPostgresRepository(pool, cfg)      // repository
-	svc := service.NewService(repo)                          // service
+	svc := service.NewService(repo, producer, log)           // service
 	handler := transportHTTP.NewHandler(svc, log, validator) // handler
 	grpcServer := transportGRPC.NewGRPCServer(svc, log)      // grpc server
 
