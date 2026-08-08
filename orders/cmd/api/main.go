@@ -9,6 +9,7 @@ import (
 	"marketplace/orders/internal/service"
 	transportGRPC "marketplace/orders/internal/transport/grpc"
 	transportHTTP "marketplace/orders/internal/transport/http"
+	"marketplace/pkg/auth"
 	"marketplace/pkg/logger"
 	"marketplace/pkg/postgres"
 	"marketplace/pkg/validator"
@@ -76,10 +77,14 @@ func main() {
 		consumer.Start(ctx, svc)
 	}()
 
+	// token manager
+	tokenmanager := auth.NewJWTmanager(cfg.JWTSecret)
+	authMW := auth.NewAuthMiddleware(tokenmanager)
+
 	// роутинг
 	mux := http.NewServeMux()
 
-	mux.HandleFunc("POST /orders", handler.CreateOrder)
+	mux.Handle("POST /orders", authMW.Handle(http.HandlerFunc(handler.CreateOrder)))
 
 	mux.HandleFunc("GET /health", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")

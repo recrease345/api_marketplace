@@ -9,8 +9,8 @@ import (
 
 type Config struct {
 	config.DBConfig // встраивание общих настроек бд
-
-	KafkaBrokers []string
+	JWTSecret       string
+	KafkaBrokers    []string
 }
 
 func LoadENV() (*Config, error) {
@@ -23,6 +23,13 @@ func LoadENV() (*Config, error) {
 
 	cfg.DBConfig = dbCfg
 
+	// secret
+	cfg.JWTSecret = os.Getenv("JWT_SECRET")
+	if cfg.JWTSecret == "" {
+		return nil, fmt.Errorf("JWT_SECRET isnt set")
+	}
+
+	// kafka
 	kafkaBrokersStr := os.Getenv("KAFKA_BROKERS")
 	if kafkaBrokersStr == "" {
 		return nil, fmt.Errorf("KAFKA_BROKERS isnt set")

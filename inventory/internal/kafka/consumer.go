@@ -80,7 +80,7 @@ func (c *Consumer) StartOrderConsumer(ctx context.Context, svc OrderService) {
 		}
 
 		if err := svc.ProcessOrderCreated(ctx, event); err != nil {
-			c.log.Error("failed to process order created", "error", err) // <--- ДОБАВИТЬ ЛОГ!
+			c.log.Error("failed to process order created", "error", err)
 			continue
 		}
 	}
