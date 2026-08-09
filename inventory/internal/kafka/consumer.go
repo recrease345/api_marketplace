@@ -7,6 +7,7 @@ import (
 	"marketplace/pkg/kafka/events"
 
 	"github.com/segmentio/kafka-go"
+	"go.opentelemetry.io/otel"
 )
 
 type Consumer struct {
@@ -54,7 +55,11 @@ func (c *Consumer) StartProductConsumer(ctx context.Context, svc ProductService)
 			c.log.Error("kafka.StartProductConsumer failed to unmarshal message", "msg", msg.Value, "error", err)
 		}
 
-		if err := svc.ProcessProductCreated(ctx, event); err != nil {
+		// Достаем trace-id
+		carrier := kafkaCarrier(msg.Headers)
+		traceCtx := otel.GetTextMapPropagator().Extract(ctx, &carrier)
+
+		if err := svc.ProcessProductCreated(traceCtx, event); err != nil {
 			c.log.Error("failed to process product created", "error", err)
 			continue
 		}
@@ -79,7 +84,11 @@ func (c *Consumer) StartOrderConsumer(ctx context.Context, svc OrderService) {
 			continue
 		}
 
-		if err := svc.ProcessOrderCreated(ctx, event); err != nil {
+		// trace id
+		carrier := kafkaCarrier(msg.Headers)
+		traceCtx := otel.GetTextMapPropagator().Extract(ctx, &carrier)
+
+		if err := svc.ProcessOrderCreated(traceCtx, event); err != nil {
 			c.log.Error("failed to process order created", "error", err)
 			continue
 		}

@@ -8,6 +8,7 @@ import (
 	"marketplace/pkg/kafka/events"
 
 	"github.com/segmentio/kafka-go"
+	"go.opentelemetry.io/otel"
 )
 
 type KafkaProducer struct {
@@ -41,6 +42,11 @@ func (p *KafkaProducer) PublishOrderCreated(ctx context.Context, event events.Or
 		Value: jsonMsg,
 	}
 
+	carrier := kafkaCarrier{}
+
+	// trace
+	otel.GetTextMapPropagator().Inject(ctx, &carrier)
+	kafkaMsg.Headers = carrier
 	// отправка
 	if err := p.writer.WriteMessages(ctx, kafkaMsg); err != nil {
 		p.log.Error("failed to write message to kafka", "error", err)
@@ -53,4 +59,30 @@ func (p *KafkaProducer) PublishOrderCreated(ctx context.Context, event events.Or
 
 func (p *KafkaProducer) Close() error {
 	return p.writer.Close()
+}
+
+type kafkaCarrier []kafka.Header
+
+func (c kafkaCarrier) Get(key string) string {
+	for _, header := range c {
+		if header.Key == key {
+			return string(header.Value)
+		}
+	}
+
+	return ""
+}
+
+func (c *kafkaCarrier) Set(key, value string) {
+	*c = append(*c, kafka.Header{Key: key, Value: []byte(value)})
+}
+
+func (c kafkaCarrier) Keys() []string {
+	keys := make([]string, 0, len(c))
+
+	for _, header := range c {
+		keys = append(keys, header.Key)
+	}
+
+	return keys
 }
