@@ -6,15 +6,21 @@ CREATE EXTENSION IF NOT EXISTS "pgcrypto";
 CREATE TABLE users (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     username VARCHAR(20) NOT NULL UNIQUE,
-    role VARCHAR(20) NOT NULL DEFAULT 'user',
+    email VARCHAR(255) NOT NULL UNIQUE,
 
     -- ВАЛИДАЦИЯ ПАРОЛЯ
     password_hash VARCHAR(255) NOT NULL CHECK(length(password_hash)>=60),
 
-    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    -- ВАЛИДАЦИЯ email
+    CONSTRAINT email_format_check CHECK (email ~* '^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$'),
+
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+
 );
 
 -- ИНДЕКСЫ
+CREATE INDEX idx_users_email ON users(email);
 CREATE INDEX idx_users_username ON users(username);
 
 -- ТАБЛИЦА refresh_tokens
@@ -50,3 +56,4 @@ CREATE INDEX idx_refresh_tokens_user ON refresh_tokens (user_id, is_revoked);
 -- Индекс для воркера(удаляет протухшие токены раз в час)
 
 CREATE INDEX idx_refresh_tokens_expires ON refresh_tokens (expires_at);
+

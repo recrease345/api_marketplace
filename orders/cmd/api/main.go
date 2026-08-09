@@ -9,13 +9,17 @@ import (
 	"marketplace/orders/internal/service"
 	transportGRPC "marketplace/orders/internal/transport/grpc"
 	transportHTTP "marketplace/orders/internal/transport/http"
+	"marketplace/pkg/auth"
 	"marketplace/pkg/logger"
 	"marketplace/pkg/postgres"
+	"marketplace/pkg/tracer"
 	"marketplace/pkg/validator"
 	"net/http"
 	"os"
 
 	"github.com/joho/godotenv"
+	"go.opentelemetry.io/contrib/instrumentation/google.golang.org/grpc/otelgrpc"
+	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials/insecure"
 )
@@ -46,7 +50,9 @@ func main() {
 	defer pool.Close()
 
 	// grpc client
-	grpcConn, err := grpc.NewClient("localhost:50051", grpc.WithTransportCredentials(insecure.NewCredentials()))
+	grpcConn, err := grpc.NewClient("localhost:50051",
+		grpc.WithTransportCredentials(insecure.NewCredentials()),
+		grpc.WithStatsHandler(otelgrpc.NewClientHandler()))
 	if err != nil {
 		log.Error("failed to connect to catalog grpc", "error", err)
 		os.Exit(1)
@@ -71,15 +77,22 @@ func main() {
 	svc := service.NewService(repo, catalogClient, producer, log)
 	handler := transportHTTP.NewHandler(svc, log, v)
 
+	tracerShutdown := tracer.InitTracer("orders-service")
+	defer tracerShutdown(ctx)
+
 	go func() {
 		log.Info("Consumer started!")
 		consumer.Start(ctx, svc)
 	}()
 
+	// token manager
+	tokenmanager := auth.NewJWTmanager(cfg.JWTSecret)
+	authMW := auth.NewAuthMiddleware(tokenmanager)
+
 	// роутинг
 	mux := http.NewServeMux()
 
-	mux.HandleFunc("POST /orders", handler.CreateOrder)
+	mux.Handle("POST /orders", authMW.Handle(http.HandlerFunc(handler.CreateOrder)))
 
 	mux.HandleFunc("GET /health", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
@@ -87,9 +100,11 @@ func main() {
 		json.NewEncoder(w).Encode(map[string]string{"status": "ok", "service": "orders"})
 	})
 
+	tracedMux := otelhttp.NewHandler(mux, "http-server")
+
 	go func() {
 		log.Info("Orders server running on 8083")
-		if err := http.ListenAndServe(":8083", mux); err != nil {
+		if err := http.ListenAndServe(":8083", tracedMux); err != nil {
 			log.Error("failed to serve http!", "error", err)
 		}
 	}()

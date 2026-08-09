@@ -12,6 +12,7 @@ import (
 	"marketplace/pkg/logger"
 	"marketplace/pkg/postgres"
 	"marketplace/pkg/response"
+	"marketplace/pkg/tracer"
 	"marketplace/pkg/validator"
 	pb "marketplace/proto/catalog"
 	"net"
@@ -19,6 +20,8 @@ import (
 	"os"
 
 	"github.com/joho/godotenv"
+	"go.opentelemetry.io/contrib/instrumentation/google.golang.org/grpc/otelgrpc"
+	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
 	"google.golang.org/grpc"
 )
 
@@ -62,6 +65,9 @@ func main() {
 	handler := transportHTTP.NewHandler(svc, log, validator) // handler
 	grpcServer := transportGRPC.NewGRPCServer(svc, log)      // grpc server
 
+	tracerShutdown := tracer.InitTracer("catalog-service")
+	defer tracerShutdown(ctx)
+
 	go StartGRPCServer(grpcServer) // запуск grpc сервера
 
 	mux := http.NewServeMux()
@@ -73,9 +79,11 @@ func main() {
 		response.Success(w, http.StatusOK, "service: catalog, status: ok")
 	})
 
+	tracedMux := otelhttp.NewHandler(mux, "http-server")
+
 	go func() {
 		log.Info("Cataalog service is running!")
-		if err := http.ListenAndServe(":8082", mux); err != nil {
+		if err := http.ListenAndServe(":8082", tracedMux); err != nil {
 			log.Error("failed to server HTTP", "error", err)
 		}
 	}()
@@ -90,7 +98,7 @@ func StartGRPCServer(grpcServer *transportGRPC.GRPCServer) {
 		return
 	}
 
-	server := grpc.NewServer() // создаем сервер
+	server := grpc.NewServer(grpc.StatsHandler(otelgrpc.NewServerHandler())) // создаем сервер
 
 	pb.RegisterCatalogServiceServer(server, grpcServer) // регаем  catalog в сервере
 

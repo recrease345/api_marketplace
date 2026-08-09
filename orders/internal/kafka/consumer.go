@@ -7,6 +7,7 @@ import (
 	"marketplace/pkg/kafka/events"
 
 	"github.com/segmentio/kafka-go"
+	"go.opentelemetry.io/otel"
 )
 
 type Consumer struct {
@@ -18,7 +19,7 @@ func NewConsumer(brokers []string, log *slog.Logger) *Consumer {
 	r := kafka.NewReader(kafka.ReaderConfig{
 		Brokers:     brokers,
 		Topic:       "OrderStatusChanged",
-		GroupID:     "order-status-group-v5",
+		GroupID:     "order-status-group-v6",
 		StartOffset: kafka.FirstOffset,
 	})
 
@@ -45,7 +46,10 @@ func (c *Consumer) Start(ctx context.Context, svc StatusService) {
 			continue
 		}
 
-		if err := svc.ProcessOrderStatusChanged(ctx, event); err != nil {
+		carrier := kafkaCarrier(msg.Headers)
+		traceCtx := otel.GetTextMapPropagator().Extract(ctx, &carrier)
+
+		if err := svc.ProcessOrderStatusChanged(traceCtx, event); err != nil {
 			continue
 		}
 	}
