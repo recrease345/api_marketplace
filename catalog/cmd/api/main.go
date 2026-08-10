@@ -9,6 +9,7 @@ import (
 	"marketplace/catalog/internal/service"
 	transportGRPC "marketplace/catalog/internal/transport/grpc"
 	transportHTTP "marketplace/catalog/internal/transport/http"
+	"marketplace/pkg/auth"
 	"marketplace/pkg/logger"
 	"marketplace/pkg/postgres"
 	"marketplace/pkg/response"
@@ -70,10 +71,14 @@ func main() {
 
 	go StartGRPCServer(grpcServer) // запуск grpc сервера
 
+	// token manager
+	tokenmanager := auth.NewJWTmanager(cfg.JWTSecret)
+	authMW := auth.NewAuthMiddleware(tokenmanager)
+
 	mux := http.NewServeMux()
 
 	// регистрация маршрутов
-	mux.HandleFunc("POST /products", handler.CreateProduct)
+	mux.Handle("POST /products", authMW.Handle(http.HandlerFunc(handler.CreateProduct)))
 
 	mux.HandleFunc("GET /health", func(w http.ResponseWriter, r *http.Request) {
 		response.Success(w, http.StatusOK, "service: catalog, status: ok")

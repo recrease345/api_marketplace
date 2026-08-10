@@ -50,7 +50,7 @@ func main() {
 	defer pool.Close()
 
 	// grpc client
-	grpcConn, err := grpc.NewClient("localhost:50051",
+	grpcConn, err := grpc.NewClient("catalog:50051",
 		grpc.WithTransportCredentials(insecure.NewCredentials()),
 		grpc.WithStatsHandler(otelgrpc.NewClientHandler()))
 	if err != nil {
