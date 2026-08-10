@@ -101,7 +101,7 @@ services:
       KAFKA_NODE_ID: 1
       KAFKA_PROCESS_ROLES: 'broker,controller'
       KAFKA_LISTENERS: 'PLAINTEXT://:9092,CONTROLLER://:9093'
-      KAFKA_ADVERTISED_LISTENERS: 'PLAINTEXT://localhost:9092'
+      KAFKA_ADVERTISED_LISTENERS: 'PLAINTEXT://kafka:9092'
       KAFKA_CONTROLLER_LISTENER_NAMES: 'CONTROLLER'
       KAFKA_CONTROLLER_QUORUM_VOTERS: '1@kafka:9093'
       KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: 'CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT'
@@ -145,6 +145,94 @@ services:
       start_period: 10s
     
     restart: unless-stopped
+  
+  catalog:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        SERVICE_NAME: catalog
+    container_name: marketplace_catalog
+    environment:
+      - DB_URL=${CATALOG_DB_URL}
+      - MAX_CONNS=10
+      - MIN_CONNS=2
+      - KAFKA_BROKERS=kafka:9092
+      - JWT_SECRET=${JWT_SECRET} # Catalog нужен секрет для проверки токена
+    networks:
+      - marketplace_net
+    ports:
+      - "8082:8082"
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: unless-stopped
+
+  orders:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        SERVICE_NAME: orders
+    container_name: marketplace_orders
+    environment:
+      - DB_URL=${ORDERS_DB_URL}
+      - MAX_CONNS=10
+      - MIN_CONNS=2
+      - KAFKA_BROKERS=kafka:9092
+      - JWT_SECRET=${JWT_SECRET}
+    networks:
+      - marketplace_net
+    ports:
+      - "8083:8083"
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: unless-stopped
+
+  inventory:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        SERVICE_NAME: inventory
+    container_name: marketplace_inventory
+    environment:
+      - DB_URL=${INVENTORY_DB_URL}
+      - MAX_CONNS=10
+      - MIN_CONNS=2
+      - KAFKA_BROKERS=kafka:9092
+    networks:
+      - marketplace_net
+    ports:
+      - "8084:8084"
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: unless-stopped
+
+  auth:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        SERVICE_NAME: auth
+    container_name: marketplace_auth
+    environment:
+      - DB_URL=${AUTH_DB_URL}
+      - MAX_CONNS=10
+      - MIN_CONNS=2
+      - JWT_SECRET=${JWT_SECRET}
+      - ACCESS_TOKEN_TTL=${ACCESS_TOKEN_TTL}
+      - REFRESH_TOKEN_TTL=${REFRESH_TOKEN_TTL}
+    networks:
+      - marketplace_net
+    ports:
+      - "8081:8081"
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: unless-stopped  
     
 networks:
   marketplace_net:
